@@ -15,8 +15,12 @@ pub fn main(init: std.process.Init) !void {
 
     const env = env_inst.env();
 
-    var s = try rubr.profile.Scope.start(env.io, .{ .ix = 0 });
-    defer s.stop() catch {};
+    var scope: rubr.profile.Scope = .{ .a = env.a, .io = env.io };
+    try scope.init(1);
+    defer scope.deinit();
+
+    try scope.start(.{ .ix = 0 });
+    defer scope.stop() catch {};
 
     var cfg_loader: cfg.Loader = .{};
     try cfg_loader.init(env);

@@ -1,4 +1,4 @@
-// Output from `rake export[walker,cli,Log,profile,naft,util,comm,pipe,fs,fmt,flush,Env]` from https://github.com/gfannes/rubr from 2026-10-21
+// Output from `rake export[walker,cli,Log,profile,naft,util,comm,pipe,fs,fmt,flush,Env]` from https://github.com/gfannes/rubr from 2026-12-10
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -60,9 +60,22 @@ pub const walker = struct {
     
             const path = self.path;
     
-            try cb.call(dir, path, null, Kind.Enter);
-            try self._walk(dir, cb);
-            try cb.call(dir, path, null, Kind.Leave);
+            switch (@TypeOf(try cb.call(dir, path, null, Kind.Enter))) {
+                bool => {
+                    const recurse: bool = try cb.call(dir, path, null, Kind.Enter);
+                    if (recurse)
+                        try self._walk(dir, cb);
+                    _ = try cb.call(dir, path, null, Kind.Leave);
+                },
+                void => {
+                    try cb.call(dir, path, null, Kind.Enter);
+    
+                    try self._walk(dir, cb);
+    
+                    try cb.call(dir, path, null, Kind.Leave);
+                },
+                else => @compileError("Expected rubr.walker.Walker.cb.call() to return bool or void"),
+            }
         }
     
         fn _walk(self: *Walker, dir: std.Io.Dir, cb: anytype) !void {
@@ -107,7 +120,7 @@ pub const walker = struct {
                                 continue;
                         }
     
-                        try cb.call(dir, self.path, offsets, Kind.File);
+                        _ = try cb.call(dir, self.path, offsets, Kind.File);
                     },
                     std.Io.File.Kind.directory => {
                         if (slc.last(self.ignore_stack.items)) |e| {
@@ -121,11 +134,20 @@ pub const walker = struct {
     
                         const path = self.path;
     
-                        try cb.call(subdir, path, offsets, Kind.Enter);
-    
-                        try self._walk(subdir, cb);
-    
-                        try cb.call(subdir, path, offsets, Kind.Leave);
+                        switch (@TypeOf(try cb.call(subdir, path, offsets, Kind.Enter))) {
+                            bool => {
+                                const recurse: bool = try cb.call(subdir, path, offsets, Kind.Enter);
+                                if (recurse)
+                                    try self._walk(subdir, cb);
+                                _ = try cb.call(subdir, path, offsets, Kind.Leave);
+                            },
+                            void => {
+                                try cb.call(subdir, path, offsets, Kind.Enter);
+                                try self._walk(subdir, cb);
+                                try cb.call(subdir, path, offsets, Kind.Leave);
+                            },
+                            else => @compileError("Expected rubr.walker.Walker.cb.call() to return bool or void"),
+                        }
                     },
                     else => {},
                 }
@@ -218,9 +240,9 @@ pub const walker = struct {
                 var self = Self.init(a);
                 errdefer self.deinit();
         
-                var strange_content = strng.Strange{ .content = content };
+                var strange_content: strng.Strange = .init(content);
                 while (strange_content.popLine()) |line| {
-                    var strange_line = strng.Strange{ .content = line };
+                    var strange_line: strng.Strange = .init(line);
         
                     // Trim
                     _ = strange_line.popMany(' ');
@@ -307,6 +329,16 @@ pub const slc = struct {
     
     pub fn get(slice: anytype, ix: usize) ?@TypeOf(slice[0]) {
         return if (slice.len > ix) slice[ix] else null;
+    }
+    pub fn getBack(slice: anytype, ix: usize) ?@TypeOf(slice[0]) {
+        return if (slice.len > ix) slice[slice.len - 1 - ix] else null;
+    }
+    
+    pub fn getPtr(slice: anytype, ix: usize) ?@TypeOf(&slice[0]) {
+        return if (slice.len > ix) &slice[ix] else null;
+    }
+    pub fn getBackPtr(slice: anytype, ix: usize) ?@TypeOf(&slice[0]) {
+        return if (slice.len > ix) &slice[slice.len - 1 - ix] else null;
     }
     
 };
@@ -425,75 +457,94 @@ pub const strng = struct {
     pub const Strange = struct {
         const Self = @This();
     
-        content: []const u8,
+        // For performance, we use two pointers iso a slice: popping at the front does not require a len update.
+        begin: [*]const u8,
+        end: [*]const u8,
+    
+        pub fn init(content: []const u8) Self {
+            return .{ .begin = content.ptr, .end = content.ptr + content.len };
+        }
+    
+        const empty_slice: []const u8 = &.{};
+        pub fn clear(self: *Self) void {
+            self.begin = empty_slice.ptr;
+            self.end = empty_slice.ptr;
+        }
     
         pub fn empty(self: Self) bool {
-            return self.content.len == 0;
+            return self.begin == self.end;
         }
         pub fn size(self: Self) usize {
-            return self.content.len;
+            return self.end - self.begin;
         }
     
         pub fn str(self: Self) []const u8 {
-            return self.content;
+            return self.begin[0..self.size()];
         }
     
         pub fn front(self: Self) ?u8 {
-            if (self.content.len == 0)
+            if (self.empty())
                 return null;
-            return self.content[0];
+            return self.begin[0];
         }
         pub fn back(self: Self) ?u8 {
-            if (self.content.len == 0)
+            const s = self.size();
+            if (s == 0)
                 return null;
-            return self.content[self.content.len - 1];
+            return self.begin[s - 1];
         }
     
         pub fn popAll(self: *Self) ?[]const u8 {
             if (self.empty())
                 return null;
-            defer self.content = &.{};
-            return self.content;
+            defer self.clear();
+            return self.str();
         }
     
         pub fn popMany(self: *Self, ch: u8) usize {
-            for (self.content, 0..) |act, ix| {
-                if (act != ch) {
+            const s = self.size();
+            for (0..s) |ix| {
+                if (self.begin[ix] != ch) {
                     self._popFront(ix);
                     return ix;
                 }
             }
-            defer self.content = &.{};
-            return self.content.len;
+            defer self.clear();
+            return self.size();
         }
         pub fn popManyBack(self: *Self, ch: u8) usize {
             var count: usize = 0;
-            while (self.content.len > 0 and self.content[self.content.len - 1] == ch) {
-                self.content.len -= 1;
-                count += 1;
+            {
+                var s = self.size();
+                while (s > 0 and self.begin[s - 1] == ch) {
+                    s -= 1;
+                    count += 1;
+                }
             }
+            self._popBack(count);
             return count;
         }
     
         // Pops ch as well but won't include this in the return slice
         pub fn popTo(self: *Self, ch: u8) ?[]const u8 {
-            if (std.mem.indexOfScalar(u8, self.content, ch)) |ix| {
+            if (std.mem.indexOfScalar(u8, self.str(), ch)) |ix| {
                 defer self._popFront(ix + 1);
-                return self.content[0..ix];
+                return self.begin[0..ix];
             } else {
                 return null;
             }
         }
     
         pub fn popChar(self: *Self, ch: u8) bool {
-            if (self.content.len > 0 and self.content[0] == ch) {
+            if (!self.empty() and self.begin[0] == ch) {
                 self._popFront(1);
                 return true;
             }
             return false;
         }
         pub fn popCharBack(self: *Self, ch: u8) bool {
-            if (self.content.len > 0 and self.content[self.content.len - 1] == ch) {
+            const s = self.size();
+            if (s > 0 and self.begin[s - 1] == ch) {
                 self._popBack(1);
                 return true;
             }
@@ -501,45 +552,42 @@ pub const strng = struct {
         }
     
         pub fn popOne(self: *Self) ?u8 {
-            if (self.content.len > 0) {
-                defer self._popFront(1);
-                return self.content[0];
-            }
-            return null;
+            if (self.empty())
+                return null;
+            defer self._popFront(1);
+            return self.begin[0];
         }
         pub fn popOneBack(self: *Self) ?u8 {
-            if (self.content.len > 0) {
-                defer self._popBack(1);
-                return self.content[self.content.len - 1];
-            }
-            return null;
+            const s = self.size();
+            if (s == 0)
+                return null;
+            defer self._popBack(1);
+            return self.begin[s - 1];
         }
     
         pub fn popStr(self: *Self, s: []const u8) bool {
-            if (std.mem.startsWith(u8, self.content, s)) {
-                self._popFront(s.len);
-                return true;
-            }
-            return false;
+            if (!std.mem.startsWith(u8, self.str(), s))
+                return false;
+            self._popFront(s.len);
+            return true;
         }
         pub fn popStrBack(self: *Self, s: []const u8) bool {
-            if (std.mem.endsWith(u8, self.content, s)) {
-                self._popBack(s.len);
-                return true;
-            }
-            return false;
+            if (!std.mem.endsWith(u8, self.str(), s))
+                return false;
+            self._popBack(s.len);
+            return true;
         }
     
         pub fn popLine(self: *Self) ?[]const u8 {
             if (self.empty())
                 return null;
     
-            var line = self.content;
-            if (std.mem.indexOfScalar(u8, self.content, '\n')) |ix| {
-                line.len = if (ix > 0 and self.content[ix - 1] == '\r') ix - 1 else ix;
+            var line = self.str();
+            if (std.mem.indexOfScalar(u8, line, '\n')) |ix| {
+                line.len = if (ix > 0 and line[ix - 1] == '\r') ix - 1 else ix;
                 self._popFront(ix + 1);
             } else {
-                self.content = &.{};
+                self.clear();
             }
     
             return line;
@@ -547,8 +595,8 @@ pub const strng = struct {
     
         pub fn popInt(self: *Self, T: type) ?T {
             // Find number of chars comprising number
-            var slice = self.content;
-            for (self.content, 0..) |ch, ix| {
+            var slice = self.str();
+            for (slice, 0..) |ch, ix| {
                 switch (ch) {
                     '0'...'9', '-', '+' => {},
                     else => {
@@ -566,8 +614,8 @@ pub const strng = struct {
     
         pub fn popIntMaxCount(self: *Self, T: type, max_count: usize) ?T {
             // Find number of chars comprising number
-            const count = @min(max_count, self.content.len);
-            var slice = self.content[0..count];
+            const count = @min(max_count, self.size());
+            var slice = self.begin[0..count];
             for (slice, 0..) |ch, ix| {
                 switch (ch) {
                     '0'...'9' => {},
@@ -589,24 +637,24 @@ pub const strng = struct {
         }
     
         pub fn popFront(self: *Self, count: usize) ?[]const u8 {
-            if (self.content.len < count)
+            if (self.size() < count)
                 return null;
             defer self._popFront(count);
-            return self.content[0..count];
+            return self.begin[0..count];
         }
         pub fn popBack(self: *Self, count: usize) ?[]const u8 {
-            if (self.content.len < count)
+            const s = self.size();
+            if (s < count)
                 return null;
             defer self._popBack(count);
-            return self.content[self.content.len - count ..];
+            return self.begin[s - count .. s];
         }
     
         fn _popFront(self: *Self, count: usize) void {
-            self.content.ptr += count;
-            self.content.len -= count;
+            self.begin += count;
         }
         fn _popBack(self: *Self, count: usize) void {
-            self.content.len -= count;
+            self.end -= count;
         }
     };
     
@@ -685,7 +733,7 @@ pub const glb = struct {
     
             var glob = Glob{ .a = a };
     
-            var strange = strng.Strange{ .content = config.pattern };
+            var strange: strng.Strange = .init(config.pattern);
     
             var wildcard = try Wildcard.fromStr(config.front);
     
@@ -966,49 +1014,52 @@ pub const cli = struct {
     pub const Args = struct {
         const Self = @This();
     
-        env: Env,
+        a: std.mem.Allocator,
         argv: [][]const u8 = &.{},
+        orig_len: ?usize = null,
+        head: usize = 0,
+    
+        pub fn deinit(self: *Self) void {
+            for (self.argv) |arg|
+                self.a.free(arg);
+            if (self.orig_len) |orig_len|
+                self.argv.len = orig_len;
+            self.a.free(self.argv);
+        }
     
         pub fn setupFromOS(self: *Self, os_args: std.process.Args) !void {
-            const a = self.env.aa;
+            self.argv = try self.a.alloc([]const u8, os_args.vector.len);
     
-            self.argv = try a.alloc([]const u8, os_args.vector.len);
-    
-            var it = try os_args.iterateAllocator(self.env.a);
+            var it = try os_args.iterateAllocator(self.a);
             defer it.deinit();
+    
             var ix: usize = 0;
-            while (it.next()) |os_arg| {
-                self.argv[ix] = try a.dupe(u8, os_arg);
-                ix += 1;
-            }
+            while (it.next()) |os_arg| : (ix += 1)
+                self.argv[ix] = try self.a.dupe(u8, os_arg);
     
             // This is necessary for Windows: os_args.vector.len is too long.
+            self.orig_len = self.argv.len;
             self.argv.len = ix;
         }
         pub fn setupFromData(self: *Self, argv: []const []const u8) !void {
-            const a = self.env.aa;
+            self.argv = try self.a.alloc([]const u8, argv.len);
     
-            self.argv = try a.alloc([]const u8, argv.len);
-            for (argv, 0..) |slice, ix| {
-                self.argv[ix] = try a.dupe(u8, slice);
-            }
+            for (argv, 0..) |slice, ix|
+                self.argv[ix] = try self.a.dupe(u8, slice);
         }
     
         pub fn pop(self: *Self) ?Arg {
-            if (self.argv.len == 0) return null;
+            if (self.head == self.argv.len)
+                return null;
     
-            const a = self.env.aa;
-            const arg = a.dupe(u8, self.argv[0]) catch return null;
-            self.argv.ptr += 1;
-            self.argv.len -= 1;
-    
-            return Arg{ .arg = arg };
+            defer self.head += 1;
+            return Arg{ .arg = self.argv[self.head] };
         }
     
         // Can only be called when there was something popped first
         pub fn unpop(self: *Self) void {
-            self.argv.ptr -= 1;
-            self.argv.len += 1;
+            if (self.head > 0)
+                self.head -= 1;
         }
     };
     
@@ -1030,13 +1081,6 @@ pub const cli = struct {
 
 // Export from 'src/profile.zig'
 pub const profile = struct {
-    pub const Error = error{
-        NotRunning,
-        StillRunning,
-        IxOutOfRange,
-        NameMismatch,
-    };
-    
     pub fn now(io: std.Io) std.Io.Timestamp {
         return std.Io.Clock.now(.real, io);
     }
@@ -1059,20 +1103,30 @@ pub const profile = struct {
     pub const Scope = struct {
         const Self = @This();
     
-        const max_measurement_count: usize = 16;
-    
+        a: std.mem.Allocator,
         io: std.Io,
     
-        ix: usize,
-        start_ts: std.Io.Timestamp,
+        ix: usize = 0,
+        start_ts: std.Io.Timestamp = undefined,
     
-        measurements: [max_measurement_count]?Measurement = @splat(null),
-        running: bool = true,
+        measurements: []?Measurement = &.{},
+        running: bool = false,
     
-        pub fn start(io: std.Io, desc: Descriptor) !Self {
-            var rv: Self = .{ .io = io, .ix = desc.ix, .start_ts = now(io) };
-            try rv.setup(desc);
-            return rv;
+        pub fn init(self: *Self, max_measurements: usize) !void {
+            self.deinit();
+            self.measurements = try self.a.alloc(?Measurement, max_measurements);
+            for (self.measurements) |*m|
+                m.* = .{};
+        }
+    
+        pub fn deinit(self: *Self) void {
+            self.a.free(self.measurements);
+            self.measurements = &.{};
+        }
+    
+        pub fn start(self: *Self, desc: Descriptor) !void {
+            self.running = true;
+            try self.setup_(desc, now(self.io));
         }
     
         pub fn stop(self: *Self) !void {
@@ -1094,9 +1148,7 @@ pub const profile = struct {
             }
             self.measurements[self.ix] = m;
     
-            try self.setup(desc);
-            self.ix = desc.ix;
-            self.start_ts = now_ts;
+            try self.setup_(desc, now_ts);
         }
     
         pub fn measurement(self: Self, ix: usize) !?Measurement {
@@ -1106,8 +1158,8 @@ pub const profile = struct {
         }
     
         pub fn format(self: Self, w: *std.Io.Writer) !void {
-            for (0..max_measurement_count) |ix| {
-                if (self.measurements[ix]) |m| {
+            for (self.measurements, 0..) |maybe_measurement, ix| {
+                if (maybe_measurement) |m| {
                     try w.print("[Measurement]", .{});
                     const Local = struct {
                         fn print(ts: Timestamp, desc: []const u8, ww: *std.Io.Writer) !void {
@@ -1126,9 +1178,9 @@ pub const profile = struct {
             }
         }
     
-        fn setup(self: *Self, desc: Descriptor) !void {
-            if (desc.ix >= max_measurement_count)
-                return error.IxOutOfRange;
+        fn setup_(self: *Self, desc: Descriptor, now_ts: std.Io.Timestamp) !void {
+            if (desc.ix >= self.measurements.len)
+                return error.OutOfRange;
     
             if (self.measurements[desc.ix]) |*m| {
                 if (desc.name) |name| {
@@ -1142,6 +1194,9 @@ pub const profile = struct {
             } else {
                 self.measurements[desc.ix] = Measurement{ .name = desc.name };
             }
+    
+            self.ix = desc.ix;
+            self.start_ts = now_ts;
         }
     };
     
@@ -1169,6 +1224,11 @@ pub const naft = struct {
             var r = Node.root(w);
             defer r.deinit();
             v.write(&r);
+        }
+        pub fn write2(v: anytype, w: *std.Io.Writer, arg: anytype) void {
+            var r = Node.root(w);
+            defer r.deinit();
+            v.write(&r, arg);
         }
     
         pub fn root(w: ?*std.Io.Writer) Node {

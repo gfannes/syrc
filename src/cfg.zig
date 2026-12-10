@@ -179,10 +179,11 @@ pub const Loader = struct {
         self.arena = .init(env.a);
         self.aa = self.arena.allocator();
         self.home = try rubr.fs.Path.home(env.envmap);
-        self.args = .{ .env = env };
+        self.args = .{ .a = env.a };
     }
     pub fn deinit(self: *Self) void {
         self.arena.deinit();
+        self.args.deinit();
     }
 
     pub fn load(self: *Self, os_args: std.process.Args, log: *rubr.Log) !void {
