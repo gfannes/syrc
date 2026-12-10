@@ -1,15 +1,12 @@
 require('fileutils')
 
-File.dirname(__FILE__)
-gubg_dir = ENV['gubg']
-gubg_bin_dir = File.join(gubg_dir, 'bin')
-
 task :default do
     sh 'rake -T'
 end
 
 desc 'Install'
 task :install do
+    gubg_bin_dir = File.join(ENV.fetch('gubg'), 'bin')
     # mode = :safe
     mode = :fast
     # mode = :debug
@@ -31,4 +28,12 @@ desc('Clean')
 task :clean do
     FileUtils.rm_rf('target')
     FileUtils.rm_rf('zig-out')
+end
+
+namespace :service do
+    desc 'Install or reinstall the SYRC background service for the current user'
+    task :install do
+        require_relative 'service/install'
+        SyrcServiceInstaller.new(__dir__).install
+    end
 end

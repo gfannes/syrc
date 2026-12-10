@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)][string]$StateDir,
     [Parameter(Mandatory = $true)][string]$ZigExe,
     [ValidateRange(1, 65535)][int]$Port = 1357,
-    [string]$BindAddress = '127.0.0.1'
+    [string]$BindAddress = '127.0.0.1',
+    [string]$GitExe = 'git'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,11 +38,11 @@ function Build-Server {
 }
 
 function Update-Source {
-    $changes = & git -C $SourceDir status --porcelain --untracked-files=no
+    $changes = & $GitExe -C $SourceDir status --porcelain --untracked-files=no
     if ($LASTEXITCODE -ne 0) { throw "Git status exited with status $LASTEXITCODE." }
     if ($changes) { throw 'The source checkout has tracked changes.' }
 
-    & git -C $SourceDir pull --ff-only --no-rebase
+    & $GitExe -C $SourceDir pull --ff-only --no-rebase
     if ($LASTEXITCODE -ne 0) { throw "Git pull exited with status $LASTEXITCODE." }
 }
 

@@ -6,19 +6,15 @@
     <string>com.syrc.server</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/bin/sh</string>
-        <string>/ABSOLUTE/SYRC/PATH/supervise.sh</string>
-        <string>/ABSOLUTE/SYRC/PATH/source</string>
-        <string>/ABSOLUTE/SYRC/PATH/state</string>
-        <string>/ABSOLUTE/PATH/TO/zig</string>
+__ARGUMENTS__
     </array>
     <key>KeepAlive</key>
     <true/>
     <key>ThrottleInterval</key>
     <integer>5</integer>
     <key>StandardOutPath</key>
-    <string>/ABSOLUTE/SYRC/PATH/server.log</string>
+    <string>__LOG__</string>
     <key>StandardErrorPath</key>
-    <string>/ABSOLUTE/SYRC/PATH/server.log</string>
+    <string>__LOG__</string>
 </dict>
 </plist>

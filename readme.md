@@ -19,6 +19,7 @@ Welcome to `syrc`, a CLI tool to
 
 ## Background server
 
-See [Run SYRC in the background](service/README.md) for Linux, macOS, and
-Windows setup. On a managed server, `syrc --mode stop --ip 127.0.0.1`
+Run `rake service:install` to install or reinstall the background server
+on Linux, macOS, or Windows. See the [service guide](service/README.md) for
+service controls and log locations. On a managed server, `syrc --mode stop --ip 127.0.0.1`
 requests a source update, rebuild, and restart.

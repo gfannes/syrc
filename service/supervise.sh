@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -lt 3 ] || [ "$#" -gt 5 ]; then
-    echo "Usage: $0 SOURCE_DIR STATE_DIR ZIG_EXE [PORT] [BIND_ADDRESS]" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 6 ]; then
+    echo "Usage: $0 SOURCE_DIR STATE_DIR ZIG_EXE [PORT] [BIND_ADDRESS] [GIT_EXE]" >&2
     exit 2
 fi
 
@@ -11,6 +11,7 @@ state_dir=$2
 zig=$3
 port=${4:-1357}
 address=${5:-127.0.0.1}
+git=${6:-git}
 stage="$state_dir/build"
 server="$state_dir/bin/syrc"
 
@@ -24,12 +25,12 @@ build_server() {
 }
 
 update_source() {
-    changes=$(git -C "$source_dir" status --porcelain --untracked-files=no) || return 1
+    changes=$("$git" -C "$source_dir" status --porcelain --untracked-files=no) || return 1
     if [ -n "$changes" ]; then
         echo "SYRC update skipped because the source checkout has tracked changes." >&2
         return 1
     fi
-    git -C "$source_dir" pull --ff-only --no-rebase
+    "$git" -C "$source_dir" pull --ff-only --no-rebase
 }
 
 if [ ! -x "$server" ]; then
