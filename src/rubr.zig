@@ -370,8 +370,8 @@ pub const Env = struct {
             stdout_buffer: [4096]u8 = undefined,
             stderr_buffer: [4096]u8 = undefined,
             fn init(self: *@This(), io: std.Io) void {
-                self.stdout_writer = std.Io.File.stdout().writer(io, &self.stdout_buffer);
-                self.stderr_writer = std.Io.File.stderr().writer(io, &self.stderr_buffer);
+                self.stdout_writer = std.Io.File.stdout().writerStreaming(io, &self.stdout_buffer);
+                self.stderr_writer = std.Io.File.stderr().writerStreaming(io, &self.stderr_buffer);
             }
             fn deinit(self: *@This()) void {
                 self.stdout_writer.interface.flush() catch {};
@@ -995,7 +995,11 @@ pub const Log = struct {
     }
     
     fn initWriter(self: *Self) void {
-        self._writer = self._file.writer(self.io, &self._buffer);
+        // Service managers can append standard output to a shared log file.
+        self._writer = if (self._do_close)
+            self._file.writer(self.io, &self._buffer)
+        else
+            self._file.writerStreaming(self.io, &self._buffer);
         self._io = &self._writer.interface;
     }
     fn closeWriter(self: *Self) !void {

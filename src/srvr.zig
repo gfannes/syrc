@@ -20,6 +20,8 @@ pub const Server = struct {
     folder: []const u8,
     name: []const u8,
 
+    allow_stop: bool = false,
+    stop_requested: bool = false,
     server: ?std.Io.net.Server = null,
 
     pub fn init(self: *Self) !void {
@@ -47,15 +49,19 @@ pub const Server = struct {
         };
         defer session.deinit();
 
-        {
+        const local = local: {
             var stream = try server.accept(self.env.io);
             errdefer stream.close(self.env.io);
             if (self.env.log.level(1)) |w|
                 try rubr.flush.print(w, "Received connection {f}\n", .{stream.socket.address});
 
             try session.init(stream);
-        }
+            break :local switch (stream.socket.address) {
+                .ip4 => |address| address.bytes[0] == 127,
+                .ip6 => |address| std.mem.eql(u8, &address.bytes, &std.Io.net.Ip6Address.loopback(0).bytes),
+            };
+        };
 
-        try session.runServer();
+        self.stop_requested = try session.runServer(self.allow_stop and local);
     }
 };

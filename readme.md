@@ -16,3 +16,9 @@ Welcome to `syrc`, a CLI tool to
 - Must support Windows
 	- Difficult todo with rsync
 - Must manage a set of folders where a build can take place
+
+## Background server
+
+See [Run SYRC in the background](service/README.md) for Linux, macOS, and
+Windows setup. On a managed server, `syrc --mode stop --ip 127.0.0.1`
+requests a source update, rebuild, and restart.

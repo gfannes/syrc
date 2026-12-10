@@ -42,6 +42,7 @@ pub const App = struct {
         switch (self.config.mode) {
             cfg.Mode.Client => try self.runClient(),
             cfg.Mode.Server => try self.runServer(),
+            cfg.Mode.Stop => try comm.Session.requestStop(self.env, try self.address()),
             cfg.Mode.Check => try self.runCheck(),
             cfg.Mode.Test => try self.runTest(),
         }
@@ -94,11 +95,12 @@ pub const App = struct {
             .store = try self.gocStore(),
             .folder = self.config.base,
             .name = self.config.name,
+            .allow_stop = self.config.allow_stop,
         };
         defer server.deinit();
         try server.init();
 
-        while (true) {
+        while (!server.stop_requested) {
             server.processOne() catch |err| {
                 try self.env.log.err("Session failed: {any}\n", .{err});
                 // Less robust but makes the error trace visible in debug mode

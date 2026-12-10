@@ -26,7 +26,7 @@ const Default = struct {
     const store_dir: []const u8 = ".cache/syrc/blob";
 };
 
-pub const Mode = enum { Client, Server, Check, Test };
+pub const Mode = enum { Client, Server, Stop, Check, Test };
 
 const Strings = std.ArrayList([]const u8);
 
@@ -41,6 +41,7 @@ pub const Config = struct {
     name: []const u8 = &.{},
     suffix: ?[]const u8 = null,
     print_help: bool = false,
+    allow_stop: bool = false,
     verbose: usize = 1,
     base: []const u8 = &.{},
     ip: []const u8 = Default.ip,
@@ -66,6 +67,7 @@ const CliArgs = struct {
     name: ?[]const u8 = null,
     suffix: ?[]const u8 = null,
     print_help: ?bool = null,
+    allow_stop: ?bool = null,
     verbose: ?usize = null,
     base: ?[]const u8 = null,
     ip: ?[]const u8 = null,
@@ -91,6 +93,8 @@ const CliArgs = struct {
 
                 if (arg.is("-h", "--help")) {
                     self.print_help = true;
+                } else if (arg.is("--allow-stop", "--allow-stop")) {
+                    self.allow_stop = true;
                 } else if (arg.is("-v", "--verbose")) {
                     self.verbose = try (args.pop() orelse return error.ExpectedNumber).as(usize);
                 } else if (arg.is("-j", "--jobs")) {
@@ -133,6 +137,8 @@ const CliArgs = struct {
                         Mode.Client
                     else if (mode.is("srvr", "server"))
                         Mode.Server
+                    else if (mode.is("stop", "stop"))
+                        Mode.Stop
                     else if (mode.is("ch", "check"))
                         Mode.Check
                     else if (mode.is("test", "test"))
@@ -276,6 +282,8 @@ pub const Loader = struct {
             config.suffix = suffix;
         if (cli_args.print_help) |print_help|
             config.print_help = print_help;
+        if (cli_args.allow_stop) |allow_stop|
+            config.allow_stop = allow_stop;
         if (cli_args.verbose) |verbose|
             config.verbose = verbose;
         if (cli_args.base) |base|
@@ -340,7 +348,8 @@ pub const Loader = struct {
         try w.print("    -c/--collect                      Collect the server state back [{}]\n", .{self.config.collect});
         try w.print("    -a/--ip              ADDRESS      Ip address [{s}]\n", .{self.config.ip});
         try w.print("    -p/--port            PORT         Port to use [{}]\n", .{self.config.port});
-        try w.print("    -m/--mode            MODE         Operation mode: 'client', 'server', 'check' and 'test' [{}]\n", .{self.config.mode});
+        try w.print("    -m/--mode            MODE         Operation mode: 'client', 'server', 'stop', 'check' and 'test' [{}]\n", .{self.config.mode});
+        try w.print("    --allow-stop                      Allow server stop requests from loopback clients [{}]\n", .{self.config.allow_stop});
         try w.print("    -s/--store           FOLDER       Folder for blob store [{s}]\n", .{self.config.store_path});
         try w.print("    -D/--define          VAR=VALUE    Define/undefine environment variable at remote site. Using 'abc=' will undefine $abc.\n", .{});
         try w.print("Developed by Geert Fannes.\n", .{});

@@ -545,6 +545,14 @@ pub const Collect = struct {
     }
 };
 
+// The server echoes this message to acknowledge a stop request.
+pub const Stop = struct {
+    pub const Id = 22;
+
+    pub fn writeComposite(_: Stop, _: anytype) !void {}
+    pub fn readComposite(_: *Stop, _: anytype) !void {}
+};
+
 pub const Bye = struct {
     const Self = @This();
     pub const Id = 20;

@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const crypto = @import("crypto.zig");
 const prot = @import("prot.zig");
 const rubr = @import("rubr.zig");
@@ -88,7 +89,11 @@ pub fn collectTree(env: Env, folder: []const u8) !Tree {
 
                 const execute = if (std.Io.File.Permissions.has_executable_bit) (stat.permissions.toMode() & 0o100) != 0 else false;
                 filestate.attributes = .{
-                    .write = !stat.permissions.readOnly(),
+                    // Zig 0.17.1's Windows readOnly method uses obsolete attribute constants.
+                    .write = if (builtin.os.tag == .windows)
+                        !stat.permissions.toAttributes().READONLY
+                    else
+                        !stat.permissions.readOnly(),
                     .execute = execute,
                 };
 

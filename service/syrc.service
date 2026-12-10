@@ -1,0 +1,12 @@
+[Unit]
+Description=SYRC server
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/bin/sh "%h/.local/share/syrc/supervise.sh" "%h/.local/share/syrc/source" "%h/.local/share/syrc/state" "/absolute/path/to/zig"
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

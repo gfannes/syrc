@@ -179,12 +179,40 @@ pub fn runClient(self: *Self, reset_folder: bool, cleanup_folder: bool, reset_st
     try self.cio.send(bye);
 }
 
-pub fn runServer(self: *Self) !void {
+pub fn requestStop(env: Env, address: std.Io.net.IpAddress) !void {
+    const stream = try address.connect(env.io, .{ .mode = .stream });
+    defer stream.close(env.io);
+
+    var cio = Io{ .env = env };
+    cio.init(stream);
+    var stop = prot.Stop{};
+    var bye = prot.Bye.init(env.a);
+    defer bye.deinit();
+
+    try cio.send(stop);
+    if (!try cio.receive2(&stop, &bye)) {
+        try env.log.err("Stop request refused: {s}\n", .{bye.reason orelse ""});
+        return error.StopRefused;
+    }
+}
+
+pub fn runServer(self: *Self, allow_stop: bool) !bool {
     var arena = std.heap.ArenaAllocator.init(self.env.a);
     defer arena.deinit();
     const aa = arena.allocator();
 
     var bye = prot.Bye.init(aa);
+
+    var stop = prot.Stop{};
+    if (try self.cio.receive(&stop)) {
+        if (allow_stop) {
+            try self.cio.send(stop);
+            return true;
+        }
+        try bye.setReason("Stop requests require --allow-stop and a loopback connection", .{});
+        try self.cio.send(bye);
+        return false;
+    }
 
     // Handshake
     var hello: prot.Hello = .{ .a = aa };
@@ -261,6 +289,7 @@ pub fn runServer(self: *Self) !void {
         if (self.env.log.level(2)) |w|
             prot.printMessage(bye, w, null);
     }
+    return false;
 }
 
 fn doSync(self: *Self, folder: []const u8, reset: bool, tree: fs.Tree) !void {
